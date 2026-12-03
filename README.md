@@ -115,7 +115,9 @@ The [default Token Condenser](https://github.com/malyginvv/logdenser/blob/main/c
 
 #### Using DefaultCondenser
 DefaultCondenser has a couple of other constructors. You can specify input string filter, transformer, and matcher.
-Or even use a custom-built line processor and token condenser. 
+Or even use a custom-built line processor and token condenser.
+
+## Limitations
 
 ## Logging
 This library uses [System.Logger API](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/System.Logger.html) for logging. 
