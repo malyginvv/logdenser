@@ -72,4 +72,52 @@ class ResultMergerTest {
 
         assertIterableEquals(List.of(), merged);
     }
+
+    @Test
+    void should_not_merge_results_with_different_number_of_parts() {
+        var input = List.of(
+                new SameResults(new FullResultBuilder().addStatics("Error:", "abc").build(), 5),
+                new SameResults(new FullResultBuilder().addStatic("Error:abc").build(), 3)
+        );
+
+        var merged = resultMerger.merge(input);
+
+        assertIterableEquals(input, merged);
+    }
+
+    @Test
+    void should_not_merge_results_with_same_text_split_into_different_parts() {
+        var input = List.of(
+                new SameResults(new FullResultBuilder().addStatics("user", "name=bob").build(), 2),
+                new SameResults(new FullResultBuilder().addStatics("username=", "bob").build(), 3)
+        );
+
+        var merged = resultMerger.merge(input);
+
+        assertIterableEquals(input, merged);
+    }
+
+    @Test
+    void should_not_merge_results_with_options_at_different_positions() {
+        var input = List.of(
+                new SameResults(new FullResultBuilder().addStatic("ab").addOptions("x", "y").build(), 2),
+                new SameResults(new FullResultBuilder().addStatics("a", "b").addOptions("z").build(), 3)
+        );
+
+        var merged = resultMerger.merge(input);
+
+        assertIterableEquals(input, merged);
+    }
+
+    @Test
+    void should_not_merge_options_with_static_part_that_looks_like_placeholder() {
+        var input = List.of(
+                new SameResults(new FullResultBuilder().addStatic("price:").addOptions("1", "2").addStatic("USD").build(), 2),
+                new SameResults(new FullResultBuilder().addStatics("price:", "$0", "USD").build(), 7)
+        );
+
+        var merged = resultMerger.merge(input);
+
+        assertIterableEquals(input, merged);
+    }
 }

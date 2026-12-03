@@ -68,7 +68,7 @@ input ──filter──> LineProcessor (transform + tokenize) ──> drop empt
 | `token`       | `Token`, `Word`, `EnclosedWords`, `TokenString`                                               | Token model. Equality and comparison use `content()`.                                                                                                                 |
 | `distance`    | `EditDistanceCalculator`, `HammingDistanceCalculator`, `EditDistance`, `Edit`, `EditType`     | Position-wise token distance. Extra tokens count as `DELETION`/`INSERTION`.                                                                                           |
 | `result`      | `SameResults`, `FullResult`, `ResultPart`, `StaticPart`, `MultipleOptions`                    | Output model. `toString()` renders the `a <b\|c> d {N}` format.                                                                                                       |
-| `merger`      | `ResultMerger`                                                                                | Merges `SameResults` that share the same `FullResult.template()`, joining options and adding counts.                                                                 |
+| `merger`      | `ResultMerger`                                                                                | Merges `SameResults` with the same parts (equal static parts, options at the same positions), joining options and adding counts.                                     |
 
 ### How the algorithm behaves
 
@@ -122,7 +122,8 @@ input ──filter──> LineProcessor (transform + tokenize) ──> drop empt
   The `sorted` benchmark is disabled on purpose (it lost to `unsorted`; see `results-sorting.txt`).
 - **Group order:** `DefaultCondenser`/`LogCondenser` collect with `groupingBy(TokenString::size)` (a `HashMap`). The
   order of groups across sizes is therefore a HashMap side effect, and some tests rely on it.
-- `FullResult.template()` joins static parts with no separator, and `ResultMerger` uses it as the merge key.
+- `FullResult.template()` joins static parts with no separator, so different results can share a template. Don't use
+  it as a key. `ResultMerger` compares parts position by position instead.
 - `DefaultCondenser.condense` and `LogCondenser.condense` repeat the same pipeline. Change both together.
 - Large untracked sample logs in the repo root (such as `maven.package.log`) are local data. Don't commit them, and
   don't read them whole.

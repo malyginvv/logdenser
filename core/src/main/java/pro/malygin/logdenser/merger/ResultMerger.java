@@ -19,6 +19,8 @@ import static java.util.Collections.emptyList;
 
 /**
  * Merges multiple condensed results saving all available options.
+ * Results are merged only if they have the same number of parts, equal static parts at the same positions
+ * and options at the same positions.
  * <p>
  * Example: given the following list of results:
  * <pre>
@@ -34,6 +36,8 @@ import static java.util.Collections.emptyList;
  */
 public class ResultMerger {
 
+    private static final MultipleOptions ANY_OPTIONS = new MultipleOptions(List.of());
+
     /**
      * Merges multiple condensed results.
      *
@@ -41,13 +45,13 @@ public class ResultMerger {
      * @return Merged results.
      */
     public @NotNull List<@NotNull SameResults> merge(@NotNull Collection<@NotNull SameResults> sameResults) {
-        Map<String, List<SameResults>> templates = new LinkedHashMap<>();
+        Map<FullResult, List<SameResults>> groups = new LinkedHashMap<>();
         for (SameResults sameResult : sameResults) {
-            templates.computeIfAbsent(sameResult.fullResult().template(), key -> new ArrayList<>()).add(sameResult);
+            groups.computeIfAbsent(mergeKey(sameResult.fullResult()), key -> new ArrayList<>()).add(sameResult);
         }
 
         List<SameResults> list = new ArrayList<>();
-        for (List<SameResults> results : templates.values()) {
+        for (List<SameResults> results : groups.values()) {
             var first = results.get(0);
             var multipleOptions = multipleOptions(first);
             int totalCount = first.count();
@@ -58,6 +62,17 @@ public class ResultMerger {
             list.add(new SameResults(fromOptions(first.fullResult(), multipleOptions), totalCount));
         }
         return list;
+    }
+
+    /**
+     * Builds the key that decides which results are merged: the result with every options position replaced by
+     * the same marker. Keys of two results are equal only if the results have the same number of parts,
+     * equal static parts at the same positions and options at the same positions.
+     */
+    private FullResult mergeKey(FullResult fullResult) {
+        return new FullResult(fullResult.parts().stream()
+                .map(part -> part instanceof StaticPart ? part : ANY_OPTIONS)
+                .toList());
     }
 
     private Map<Integer, Collection<String>> multipleOptions(SameResults sameResults) {
