@@ -1,0 +1,10 @@
+# Reference run for the performance work: core code at commit bf2b68c, JMH 1.36, JDK 21.0.13 (OpenJDK),
+# 1 fork, 1 thread, 2 warmup and 3 measurement iterations of 10 s. Lower is better.
+Benchmark                           (inputSize)                                      (logFile)  (maxDistance)  (templates)  (uniqueRatio)  (wordsInString)  Mode  Cnt     Score      Error  Units
+DefaultCondenserBenchmark.condense          N/A  ../loghub-2.0/2k_dataset/Apache/Apache_2k.log              2          N/A            N/A              N/A  avgt    3     3.717 ±    0.684  ms/op
+TokenCondenserBenchmark.unsorted          20000                                            N/A            N/A           10            0.1               20  avgt    3    55.016 ±   10.449  ms/op
+TokenCondenserBenchmark.unsorted          20000                                            N/A            N/A           10            0.5               20  avgt    3    53.788 ±   12.682  ms/op
+TokenCondenserBenchmark.unsorted          20000                                            N/A            N/A          100            0.1               20  avgt    3   462.834 ±   86.784  ms/op
+TokenCondenserBenchmark.unsorted          20000                                            N/A            N/A          100            0.5               20  avgt    3   459.030 ±  134.364  ms/op
+TokenCondenserBenchmark.unsorted          20000                                            N/A            N/A         1000            0.1               20  avgt    3  4705.450 ± 2656.620  ms/op
+TokenCondenserBenchmark.unsorted          20000                                            N/A            N/A         1000            0.5               20  avgt    3  4560.159 ± 1631.908  ms/op

@@ -28,8 +28,13 @@ Gradle 8.4 wrapper, Java 17 toolchain (the build sets `languageVersion = 17`; a 
 ./gradlew :core:test --tests 'pro.malygin.logdenser.condenser.SameLengthTokenCondenserTest'
 ./gradlew jacocoTestReport                   # core coverage report -> core/build/reports/jacoco/test/html
 ./gradlew jacocoTestCoverageVerification     # coverage gate CI enforces (see below)
-./gradlew :benchmark:jmh                     # JMH benchmarks; slow with the default param matrix
+./gradlew :benchmark:jmh                     # JMH benchmarks, about 7 minutes; results -> benchmark/build/results/jmh/results.txt
+./gradlew :benchmark:jmh -PjmhIncludes=DefaultCondenserBenchmark   # only benchmarks matching the regex
+./gradlew :benchmark:jmh -PlogFile=<path>    # another log for DefaultCondenserBenchmark (relative to the repo root)
 ```
+
+For quick runs with other JMH options, build the jar with `./gradlew :benchmark:jmhJar` and run it from the repo root,
+e.g. `java -jar benchmark/build/libs/benchmark-<version>-jmh.jar -wi 0 -i 1 -r 1s TokenCondenserBenchmark`.
 
 CI (`.circleci/config.yml`, image `cimg/openjdk:17.0.9`) runs `build -x test`, then `test`, `jacocoTestReport`,
 the Codecov upload and `jacocoTestCoverageVerification`. Before you finish a change, run
@@ -43,8 +48,8 @@ the Codecov upload and `jacocoTestCoverageVerification`. Before you finish a cha
 | Module             | Purpose                                                                                                                                          |
 |--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
 | `core`             | The library. The only published module (`maven-publish` + `signing`, javadoc/sources jars). Has `testFixtures`.                                 |
-| `integration-test` | End-to-end tests of `LogCondenser<File>` against real logs in `src/test/resources`. Its `main` holds example filters/transformers (package `...mvv`). |
-| `benchmark`        | JMH benchmarks (`me.champeau.jmh` plugin) for `TokenCondenser` implementations. `results-*.txt` keep earlier runs.                               |
+| `integration-test` | End-to-end tests of `LogCondenser<File>` against real logs in `src/test/resources`, compared with the full rendered output in `*.expected.txt`. Its `main` holds example filters/transformers (package `...mvv`). |
+| `benchmark`        | JMH benchmarks (`me.champeau.jmh` plugin). `TokenCondenserBenchmark` condenses generated template-based input. `DefaultCondenserBenchmark` condenses a real log (default: Loghub Apache_2k from `../loghub-2.0`). `results-baseline.txt` is the reference run; older `results-*.txt` keep earlier runs. |
 | `logpub`           | Runs LogDenser on [Loghub-2.0](https://github.com/logpai/loghub-2.0) datasets (local checkout `../loghub-2.0`) and writes `EventId,EventTemplate,Occurrences` CSV. |
 
 Shared configuration is in the root `build.gradle`. All subprojects get `org.jetbrains:annotations` and Mockito, and
@@ -117,9 +122,14 @@ input ──filter──> LineProcessor (transform + tokenize) ──> drop empt
   It is the user's work in progress, so don't "clean it up" unless asked. Loghub scores per-line
   `<log>_structured.csv` files, not the templates CSV this module writes, and `../loghub-2.0/full_dataset/` is
   empty until the full datasets are downloaded from Zenodo.
-- **Benchmark setup:** in `TokenCondenserBenchmark.setUp`, the loop compares `unique < uniqueRatio` (a value
-  between 0 and 1), so it generates only one unique string. Keep this in mind before trusting or comparing results.
-  The `sorted` benchmark is disabled on purpose (it lost to `unsorted`; see `results-sorting.txt`).
+- **Benchmarks:** `TokenCondenserBenchmark` input comes from `TokenStringGenerator.generateFromTemplates` with a fixed
+  seed, and `setUp` fails if the condenser doesn't find exactly `templates` groups, so a fast but wrong change can't
+  pass for an improvement. Comparisons grow with input size × templates, which is why the 1000-template case dominates
+  the run. `results-long-strings.txt`, `results-words.txt` and `results-sorting.txt` come from an old generator that
+  produced a single distinct string: they measure only identical input, so don't compare them with newer runs.
+  The `sorted` benchmark is disabled on purpose (it lost to `unsorted`). It also sorts the shared input in place.
+- **Expected outputs:** when a change alters the condensed output on purpose, update the `*.expected.txt` files in
+  `integration-test/src/test/resources` and check the diff makes sense.
 - **Group order:** `DefaultCondenser`/`LogCondenser` collect with `groupingBy(TokenString::size)` (a `HashMap`). The
   order of groups across sizes is therefore a HashMap side effect, and some tests rely on it.
 - `FullResult.template()` joins static parts with no separator, so different results can share a template. Don't use

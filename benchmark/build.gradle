@@ -6,6 +6,16 @@ jmh {
     warmupIterations = 2
     iterations = 3
     fork = 1
+    // lets benchmarks resolve relative paths against the root project directory
+    jvmArgsAppend = ["-Dlogdenser.rootDir=${rootDir}".toString()]
+    // run only matching benchmarks: ./gradlew :benchmark:jmh -PjmhIncludes=DefaultCondenserBenchmark
+    if (project.hasProperty('jmhIncludes')) {
+        includes = [project.property('jmhIncludes').toString()]
+    }
+    // log for DefaultCondenserBenchmark: ./gradlew :benchmark:jmh -PlogFile=<path>
+    if (project.hasProperty('logFile')) {
+        benchmarkParameters.put('logFile', objects.listProperty(String).value([project.property('logFile').toString()]))
+    }
 }
 
 dependencies {

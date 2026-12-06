@@ -1,7 +1,9 @@
 package pro.malygin.logdenser.benchmark;
 
 import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Level;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
 import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
@@ -13,25 +15,38 @@ import pro.malygin.logdenser.distance.HammingDistanceCalculator;
 import pro.malygin.logdenser.token.TokenString;
 import pro.malygin.logdenser.token.TokenStringGenerator;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
+import static java.lang.Math.round;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import static org.openjdk.jmh.annotations.Mode.AverageTime;
+
+/**
+ * Condenses generated token strings of one length that come from a known number of templates.
+ * See {@link TokenStringGenerator#generateFromTemplates} for how the input is built.
+ */
 @State(Scope.Thread)
+@BenchmarkMode(AverageTime)
+@OutputTimeUnit(MILLISECONDS)
 public class TokenCondenserBenchmark {
 
-    @Param({"1000000"})
+    // lines of one template differ only in their parameters, so this is also the distance that groups them
+    private static final int VARIABLE_SLOTS = 2;
+    private static final long SEED = 42;
+
+    @Param({"20000"})
     public int inputSize;
 
-    @Param({"0.1", "0.3", "0.5", "0.7", "0.9"})
-    public double uniqueRatio = 0.01;
+    // the number of groups to find: the greedy pass makes about inputSize * templates / 2 comparisons
+    @Param({"10", "100", "1000"})
+    public int templates;
 
-    @Param({"1", "2", "3", "4", "5"})
-    public int maxDistance;
+    // the share of distinct token strings in the input; the rest are repeats
+    @Param({"0.1", "0.5"})
+    public double uniqueRatio;
 
-    @Param({"10"})
-    public int wordLength;
-
-    @Param({"50", "100", "500"})
+    @Param({"20"})
     public int wordsInString;
 
     public List<TokenString> list;
@@ -40,24 +55,18 @@ public class TokenCondenserBenchmark {
 
     @Setup(Level.Trial)
     public void setUp() {
-        list = new ArrayList<>();
-        var tokenStringGenerator = new TokenStringGenerator();
-        int copies = (int) Math.round(inputSize * uniqueRatio);
-        for (int unique = 0; unique < uniqueRatio; unique++) {
-            var tokenString = tokenStringGenerator.generateSimpleString(wordLength, wordsInString);
-            for (int copy = 0; copy < copies; copy++) {
-                list.add(tokenString);
-            }
-        }
+        int distinct = (int) round(inputSize * uniqueRatio);
+        list = new TokenStringGenerator(new Random(SEED))
+                .generateFromTemplates(inputSize, distinct, templates, wordsInString, VARIABLE_SLOTS);
 
-        tokenCondenser = new SameLengthTokenCondenser(
-                new HammingDistanceCalculator(),
-                (left, right, editDistance) -> left.firstToken().equals(right.firstToken()) && editDistance.distance() <= maxDistance
-        );
-        orderedTokenCondenser = new SameLengthOrderedTokenCondenser(
-                new HammingDistanceCalculator(),
-                (left, right, editDistance) -> left.firstToken().equals(right.firstToken()) && editDistance.distance() <= maxDistance
-        );
+        tokenCondenser = new SameLengthTokenCondenser(new HammingDistanceCalculator(), VARIABLE_SLOTS);
+        orderedTokenCondenser = new SameLengthOrderedTokenCondenser(new HammingDistanceCalculator(), VARIABLE_SLOTS);
+
+        // a fast but wrong condenser must not pass for an improvement
+        int groups = tokenCondenser.condense(list).size();
+        if (groups != templates) {
+            throw new IllegalStateException("Expected " + templates + " groups, found " + groups);
+        }
     }
 
     @Benchmark
