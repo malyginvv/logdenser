@@ -7,6 +7,7 @@ import pro.malygin.logdenser.result.SameResults;
 import pro.malygin.logdenser.token.TokenString;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import static java.util.stream.Collectors.groupingBy;
@@ -42,12 +43,22 @@ public class LogCondenser<T> {
         this.tokenCondenser = tokenCondenser;
     }
 
+    /**
+     * Condenses the lines extracted from the input.
+     * The stream returned by the input processor is closed before this method returns, even if processing fails.
+     *
+     * @param input The input data to condense.
+     * @return Condensed results.
+     */
     public @NotNull List<SameResults> condense(@NotNull T input) {
-        var bySize = inputProcessor.process(input)
-                .filter(filter)
-                .map(lineProcessor::process)
-                .filter(tokenString -> !tokenString.tokens().isEmpty())
-                .collect(groupingBy(TokenString::size));
+        Map<Integer, List<TokenString>> bySize;
+        try (var lines = inputProcessor.process(input)) {
+            bySize = lines
+                    .filter(filter)
+                    .map(lineProcessor::process)
+                    .filter(tokenString -> !tokenString.tokens().isEmpty())
+                    .collect(groupingBy(TokenString::size));
+        }
 
         return bySize.entrySet().stream()
                 .flatMap((entry) -> tokenCondenser.condense(entry.getValue()).stream())

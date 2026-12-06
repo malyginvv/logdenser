@@ -9,10 +9,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -54,5 +57,30 @@ class LogCondenserTest {
         assertIterableEquals(
                 List.of(new SameResults(firstResult, 1), new SameResults(secondResult, 2)),
                 results);
+    }
+
+    @Test
+    void should_close_input_stream() {
+        var closed = new AtomicBoolean();
+        var tokenString = new TokenStringBuilder().addWords("Lorem", "ipsum").build();
+        given(inputProcessor.process(any())).willReturn(Stream.of("first").onClose(() -> closed.set(true)));
+        given(filter.test(anyString())).willReturn(true);
+        given(lineProcessor.process(anyString())).willReturn(tokenString);
+        given(tokenCondenser.condense(any())).willReturn(List.of());
+
+        logCondenser.condense("test");
+
+        assertTrue(closed.get());
+    }
+
+    @Test
+    void should_close_input_stream_when_processing_fails() {
+        var closed = new AtomicBoolean();
+        given(inputProcessor.process(any())).willReturn(Stream.of("first").onClose(() -> closed.set(true)));
+        given(filter.test(anyString())).willReturn(true);
+        given(lineProcessor.process(anyString())).willThrow(new IllegalStateException("broken line"));
+
+        assertThrows(IllegalStateException.class, () -> logCondenser.condense("test"));
+        assertTrue(closed.get());
     }
 }
