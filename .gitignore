@@ -27,3 +27,6 @@ hs_err_pid*
 .gradle
 */build/
 build/
+
+# Local notes and analysis, not committed
+/notes/
