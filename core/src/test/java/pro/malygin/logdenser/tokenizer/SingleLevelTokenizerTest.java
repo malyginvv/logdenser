@@ -63,6 +63,37 @@ class SingleLevelTokenizerTest {
                         new TokenStringBuilder()
                                 .addWords("Lorem\u00A0ipsum", "dolor", "sit\u2007amet,", "consectetur\u202Fadipiscing")
                                 .build()
+                ),
+                arguments(
+                        "Lorem [ipsum dolor",
+                        new TokenStringBuilder().addWords("Lorem", "[ipsum", "dolor").build()
+                ),
+                arguments(
+                        "Lorem ipsum (",
+                        new TokenStringBuilder().addWords("Lorem", "ipsum", "(").build()
+                ),
+                arguments(
+                        "Lorem[ipsum dolor",
+                        new TokenStringBuilder().addWords("Lorem[ipsum", "dolor").build()
+                ),
+                arguments(
+                        "(Lorem (ipsum) dolor",
+                        new TokenStringBuilder()
+                                .addWord("(Lorem").addEnclosedWords('(', ')', "ipsum").addWord("dolor")
+                                .build()
+                ),
+                arguments(
+                        "[[Lorem (ipsum dolor) sit",
+                        new TokenStringBuilder()
+                                .addWord("[[Lorem").addEnclosedWords('(', ')', "ipsum", "dolor").addWord("sit")
+                                .build()
+                ),
+                arguments(
+                        "Lorem) (ipsum] [dolor] ] sit [",
+                        new TokenStringBuilder()
+                                .addWords("Lorem)", "(ipsum]").addEnclosedWords('[', ']', "dolor")
+                                .addWords("]", "sit", "[")
+                                .build()
                 )
         );
     }

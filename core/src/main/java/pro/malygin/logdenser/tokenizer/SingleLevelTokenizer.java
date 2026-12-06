@@ -6,7 +6,11 @@ import pro.malygin.logdenser.token.TokenString;
 import pro.malygin.logdenser.token.Word;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -27,6 +31,10 @@ import static java.util.Collections.unmodifiableMap;
  * <pre>"[INFO]", "Call", "(Call@1234 details=[1, 2, 3])", "finished", "successfully", "in", "(32 ms)"</pre>
  * Notice how the third token, {@code "(Call@1234 details=[1, 2, 3])"}, contains symbols [ and ],
  * but token boundaries are defined by ( and ) because the opening parenthesis was the first matching enclosing.
+ * <p>
+ * An opening character without a matching closing character, such as the bracket in {@code "array [1, 2"},
+ * is an ordinary character of its word, the same as a closing character without an opening one:
+ * <pre>"array", "[1,", "2"</pre>
  */
 public class SingleLevelTokenizer implements Tokenizer {
 
@@ -51,51 +59,92 @@ public class SingleLevelTokenizer implements Tokenizer {
         }
 
         char[] charArray = s.toCharArray();
-        int from = 0;
-        int openingsSeen = 0;
-        int opening = -1;
-        int closing = -1;
         var result = new ArrayList<Token>();
-        for (int i = 0; i < charArray.length; i++) {
+        // closing positions for the rest of the string, computed once an opening without a closing is found
+        int[] closings = null;
+        int wordStart = 0;
+        int i = 0;
+        while (i < charArray.length) {
             char c = charArray[i];
-            if ((isWhitespace(c)) && openingsSeen == 0) {
-                if (i > from) {
-                    result.add(new Word(String.valueOf(charArray, from, i - from)));
+            if (isWhitespace(c)) {
+                addWord(result, charArray, wordStart, i);
+                i++;
+                wordStart = i;
+                continue;
+            }
+            Character closing = enclosingMapping.get(c);
+            if (closing != null) {
+                int end;
+                if (closings != null) {
+                    end = closings[i];
+                } else {
+                    end = findClosing(charArray, i, c, closing);
+                    if (end < 0) {
+                        closings = findAllClosings(charArray, i);
+                    }
                 }
-                from = i + 1;
-            } else {
-                if (enclosingMapping.containsKey(c)) {
-                    if (openingsSeen == 0) {
-                        opening = c;
-                        // found the first opening, need to save previous characters as a Word
-                        if (from < i) {
-                            result.add(new Word(String.valueOf(charArray, from, i - from)));
-                        }
-                        from = i + 1;
-                        closing = enclosingMapping.get(c);
-                        openingsSeen++;
-                    } else if (c == opening) {
-                        openingsSeen++;
-                    }
-                } else if (c == closing) {
-                    if (openingsSeen == 1) {
-                        // enclosure is complete - tokenize everything from its start to the current char
-                        result.add(tokenizeEnclosed(charArray, from, i, (char) opening, (char) closing));
-                        from = i + 1;
-                    }
-                    if (openingsSeen > 0) {
-                        openingsSeen--;
+                if (end >= 0) {
+                    // save previous characters as a Word, then everything up to the closing as one token
+                    addWord(result, charArray, wordStart, i);
+                    result.add(tokenizeEnclosed(charArray, i + 1, end, c, closing));
+                    i = end + 1;
+                    wordStart = i;
+                    continue;
+                }
+                // an opening without a closing is an ordinary character of the current word
+            }
+            i++;
+        }
+        addWord(result, charArray, wordStart, charArray.length);
+
+        return new TokenString(result);
+    }
+
+    /**
+     * Returns the position of the closing character that matches the opening at {@code start}, or -1 if there is none.
+     * Only the characters of this pair are counted, so other pairs inside the enclosure are ignored.
+     */
+    private static int findClosing(char[] chars, int start, char opening, char closing) {
+        int depth = 0;
+        for (int i = start; i < chars.length; i++) {
+            if (chars[i] == opening) {
+                depth++;
+            } else if (chars[i] == closing && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Matches every opening at or after {@code from} the way {@link #findClosing} does, in a single pass.
+     * The result holds the matching closing position at each opening position, or -1 for an opening that is never
+     * closed.
+     */
+    private int[] findAllClosings(char[] chars, int from) {
+        int[] closings = new int[chars.length];
+        Arrays.fill(closings, -1);
+        var unclosed = new HashMap<Character, Deque<Integer>>();
+        for (int i = from; i < chars.length; i++) {
+            char c = chars[i];
+            for (var pair : enclosingMapping.entrySet()) {
+                if (c == pair.getKey()) {
+                    unclosed.computeIfAbsent(c, key -> new ArrayDeque<>()).push(i);
+                } else if (c == pair.getValue()) {
+                    var openings = unclosed.get(pair.getKey());
+                    if (openings != null && !openings.isEmpty()) {
+                        closings[openings.pop()] = i;
                     }
                 }
             }
         }
+        return closings;
+    }
 
-        // reached end of string - tokenize what's left
-        if (from < charArray.length) {
-            result.addAll(tokenizeWords(charArray, from, charArray.length));
+    private static void addWord(List<Token> tokens, char[] chars, int from, int to) {
+        if (from < to) {
+            tokens.add(new Word(String.valueOf(chars, from, to - from)));
         }
-
-        return new TokenString(result);
     }
 
     private EnclosedWords tokenizeEnclosed(char[] chars, int from, int to, char opening, char closing) {
