@@ -17,7 +17,7 @@ import java.util.Map.Entry;
 
 import static java.lang.Character.isWhitespace;
 import static java.util.Collections.emptyList;
-import static java.util.Collections.unmodifiableMap;
+import static java.util.Map.copyOf;
 
 /**
  * Tokenizes a string to a combination of Word and EnclosedWords tokens dropping all whitespaces between tokens.
@@ -40,16 +40,25 @@ public class SingleLevelTokenizer implements Tokenizer {
 
     private final Map<Character, Character> enclosingMapping;
 
+    /**
+     * Constructs a tokenizer with the specified enclosing mapping.
+     * The mapping is copied, so later changes to it don't affect the tokenizer.
+     *
+     * @param enclosingMapping opening characters mapped to their closing characters
+     * @throws IllegalArgumentException if the mapping is empty or maps a character to itself
+     * @throws NullPointerException     if the mapping contains a null key or value
+     */
     public SingleLevelTokenizer(@NotNull Map<Character, Character> enclosingMapping) {
-        if (enclosingMapping.isEmpty()) {
+        var mapping = copyOf(enclosingMapping);
+        if (mapping.isEmpty()) {
             throw new IllegalArgumentException("Enclosing mapping should not be empty.");
         }
-        for (Entry<Character, Character> entry : enclosingMapping.entrySet()) {
-            if (entry.getKey() == entry.getValue()) {
+        for (Entry<Character, Character> entry : mapping.entrySet()) {
+            if (entry.getKey().equals(entry.getValue())) {
                 throw new IllegalArgumentException("Illegal mapping: " + entry + ". Key and value should not be equal");
             }
         }
-        this.enclosingMapping = unmodifiableMap(enclosingMapping);
+        this.enclosingMapping = mapping;
     }
 
     @Override

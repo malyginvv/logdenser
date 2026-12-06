@@ -3,10 +3,12 @@ package pro.malygin.logdenser.tokenizer;
 import pro.malygin.logdenser.token.TokenString;
 import pro.malygin.logdenser.token.TokenStringBuilder;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -110,7 +112,9 @@ class SingleLevelTokenizerTest {
         return Stream.of(
                 arguments(Map.of()),
                 arguments(Map.of(' ', ' ')),
-                arguments(Map.of('[', ']', '(', '('))
+                arguments(Map.of('[', ']', '(', '(')),
+                // above the boxed Character cache, so key and value are different objects
+                arguments(Map.of('«', '«'))
         );
     }
 
@@ -139,5 +143,24 @@ class SingleLevelTokenizerTest {
     @ParameterizedTest(name = INDEX_PLACEHOLDER)
     void should_not_create_illegal_tokenizer(Map<Character, Character> enclosingMapping) {
         assertThrows(IllegalArgumentException.class, () -> new SingleLevelTokenizer(enclosingMapping));
+    }
+
+    @Test
+    void should_not_create_tokenizer_with_null_closing() {
+        var enclosingMapping = new HashMap<Character, Character>();
+        enclosingMapping.put('[', null);
+
+        assertThrows(NullPointerException.class, () -> new SingleLevelTokenizer(enclosingMapping));
+    }
+
+    @Test
+    void should_ignore_enclosing_mapping_changes_after_creation() {
+        var enclosingMapping = new HashMap<>(Map.of('[', ']'));
+        var copyingTokenizer = new SingleLevelTokenizer(enclosingMapping);
+        enclosingMapping.put('(', ')');
+
+        var tokens = copyingTokenizer.tokenize("Lorem (ipsum dolor) sit");
+
+        assertEquals(new TokenStringBuilder().addWords("Lorem", "(ipsum", "dolor)", "sit").build(), tokens);
     }
 }
